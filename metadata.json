@@ -11,7 +11,9 @@
             }
         ],
         "License": "GPL-2.0+",
-        "Version": "1.0.0",
+        "Version": "1.0.1",
+        "Website": "https://github.com/isg64/dnf-update-plasmoid",
+        "BugReportUrl": "https://github.com/isg64/dnf-update-plasmoid/issues",
         "EnabledByDefault": true
     },
     "X-Plasma-API-Minimum-Version": "6.0",

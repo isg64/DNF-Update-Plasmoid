@@ -1,44 +1,145 @@
-# DNF Updates - KDE Plasma 6 Plasmoid
+# DNF Updates
 
-A KDE Plasma 6 widget ("plasmoid") that periodically checks for package updates using `dnf check-update`, counts available updates, and displays the count as a badge over the update icon in your panel or system tray.
+A native KDE Plasma 6 panel and system tray widget ("plasmoid") that monitors **DNF**, **Flatpak**, and **Snap** package updates in parallel, displays the combined pending count as a badge over an icon, and lets you inspect and upgrade packages directly in Konsole.
+
+[![Plasma](https://img.shields.io/badge/KDE%20Plasma-6.0%2B-1d99f3?logo=kde&logoColor=white)](https://kde.org/plasma-desktop/)
+[![Version](https://img.shields.io/badge/version-2.0-brightgreen)](https://github.com/isg64/dnf-update-plasmoid/releases)
+[![License](https://img.shields.io/badge/license-GPL--2.0%2B-blue)](https://www.gnu.org/licenses/old-licenses/gpl-2.0.en.html)
+
+---
 
 ## Features
 
-- **Update Count Badge**: Displays the exact number of available package updates as a badge overlay on the update icon.
-- **Adjustable Icon Size**: Customize the icon scale (from 50% to 200%) via the configuration slider and percentage box to match other panel icons.
-- **Variable Interval**: The update check frequency is fully customizable (e.g., 15m, 30m, 1h, 2h, 4h, 12h, 24h, or custom minutes) and can be changed anytime via the graphical configuration menu.
-- **Detailed Popup View**: Clicking the widget opens a full list of available updates with package names, versions, and repositories, plus a quick search filter.
-- **One-Click Actions**:
-  - Right-click menu action: **Check for Updates** (triggers immediate re-check).
-  - Popup action: **Upgrade in Terminal** (launches `konsole` with `sudo dnf upgrade`).
+- **Multi-Source Update Checking**: Checks **DNF** (`dnf check-update`), **Flatpak** (`flatpak remote-ls --updates`, both system and user installations), and **Snap** (`snap refresh --list`) in parallel and combines the total into a single icon badge (capped at `999+`). Flatpak and Snap can each be toggled independently in settings.
+- **Collapsible Category Banners**: Groups available updates in the popup under distinct, color-accented **DNF Updates**, **Flatpak Updates**, and **Snap Updates** banners. Click any banner to collapse or expand its package list.
+- **Automatic Package Database Watcher**: Monitors local RPM/DNF5, Flatpak, and Snap databases so updates installed from any terminal or GUI tool automatically refresh the widget once the transaction finishes.
+- **Wake-from-Sleep Refresh**: Optionally checks for updates after resuming from suspend, using a 15-second grace delay so Wi-Fi and DNS finish reconnecting.
+- **One-Click Terminal Upgrade**: Clicking **Upgrade in Terminal** opens Konsole and runs only the applicable upgrade commands (`sudo dnf upgrade`, `flatpak update`, and/or `sudo snap refresh`), then re-checks automatically when the terminal closes.
+- **Offline & Timeout Diagnostics**: Shows an offline or warning emblem on the icon and a dedicated error view in the popup with **Try Again** and expandable **Show Details** command output.
+- **Customizable Icon & Appearance**: Pick any system icon via KDE's icon selector, auto-scale to match your panel/taskbar or set a manual scale (50%–200%), and optionally dim the icon when the system is up to date.
+- **Built-In Timeout Calibration**: Benchmarks live metadata checks across DNF (plus Flatpak and Snap when enabled) in parallel and sets the check timeout to the slowest source plus a 5-second buffer.
+
+---
+
+## What's New in 2.0
+
+- Added **Flatpak** (`flatpak remote-ls --updates`) and **Snap** (`snap refresh --list`) update tracking alongside DNF, with independent toggles in **Package Sources** and combined counts on the panel badge.
+- Added distinct, **collapsible section banners** for DNF, Flatpak, and Snap updates in the popup list.
+- Extended **Calibrate Timeout** to benchmark enabled Flatpak and Snap sources in parallel with DNF and report per-source timings.
+- Extended the background package database watcher and **Upgrade in Terminal** command to support Flatpak and Snap.
+
+---
+
+## Requirements
+
+- **KDE Plasma 6.0+** (tested on Fedora Linux with Plasma 6)
+- `dnf` (DNF4 or DNF5)
+- `konsole` (for the **Upgrade in Terminal** action)
+- **Optional**: `flatpak` (for Flatpak updates) and `snap` / `snapd` (for Snap updates)
+
+---
 
 ## Installation
 
-The widget is installed in:
-`~/.local/share/plasma/plasmoids/org.kde.plasma.dnfupdates`
+### Option 1: Install a `.plasmoid` Package
 
-To link or reinstall from this source directory:
+Download the `.plasmoid` archive from [Releases](https://github.com/isg64/dnf-update-plasmoid/releases) or KDE Store, then install it via the terminal:
+
 ```bash
+kpackagetool6 --type Plasma/Applet --install org.kde.plasma.dnfupdates-2.0.plasmoid
+```
+
+To upgrade an existing installation:
+
+```bash
+kpackagetool6 --type Plasma/Applet --upgrade org.kde.plasma.dnfupdates-2.0.plasmoid
+```
+
+Alternatively, right-click your desktop or panel → **Add or Manage Widgets…** → **Get New…** → **Install Widget From Local File…** and select the `.plasmoid` file.
+
+### Option 2: Install from Source
+
+```bash
+git clone https://github.com/isg64/dnf-update-plasmoid.git
+cd dnf-update-plasmoid
 ./install.sh
 ```
 
-To add it to your Plasma desktop or panel:
-1. Right-click on your panel or desktop.
-2. Select **Add Widgets...**
-3. Search for **DNF Updates**.
-4. Drag and drop it onto your panel or desktop.
+`install.sh` symlinks the repository into `~/.local/share/plasma/plasmoids/org.kde.plasma.dnfupdates`.
 
-## Configuration Menu
+After installing or updating, reload Plasma Shell:
 
-Right-click the **DNF Updates** icon on your panel and select **Configure DNF Updates...**:
+```bash
+systemctl --user restart plasma-plasmashell.service
+```
 
-- **Update Interval**: Choose a preset (e.g., 30m, 1h) or enter custom minutes, and toggle automatic checks when waking from sleep (enabled by default).
-- **Icon & Appearance**: Choose a custom widget icon (defaults to `system-software-update`), auto-scale the icon to the taskbar (enabled by default) or adjust the **Icon scale** slider/percentage box (50%–200%), and toggle dimming when up to date.
-- **Timeout**: Click **Calibrate Timeout** to measure a full repo metadata redownload and set `timeoutMs` to that duration + 5000 ms.
+### Adding the Widget
 
-## Testing
+1. Right-click your panel or desktop and choose **Add or Manage Widgets…**.
+2. Search for **DNF Updates**.
+3. Drag it onto your panel or desktop (it also integrates with the System Tray).
 
-To launch the plasmoid in standalone windowed mode:
+---
+
+## Configuration
+
+Right-click the **DNF Updates** icon and select **Configure DNF Updates…**:
+
+| Section | Setting | Default | Description |
+| --- | --- | --- | --- |
+| **Update Interval** | Update check interval | `1 hour (60m)` | Choose a preset (15m, 30m, 1h, 2h, 4h, 12h, 24h) or select **Custom** (1–10,080 minutes). |
+| **Update Interval** | Check for updates when waking from sleep | Enabled | Automatically runs a check 15 seconds after resuming from suspend. |
+| **Package Sources** | Include Flatpak updates | Enabled | Check Flatpak system and user remotes via `flatpak remote-ls --updates`. |
+| **Package Sources** | Include Snap updates | Enabled | Check Snap Store updates via `snap refresh --list`. |
+| **Icon & Appearance** | Icon | `system-software-update` | Choose a custom icon using KDE's icon dialog or reset to default. |
+| **Icon & Appearance** | Auto-scale icon to taskbar | Enabled | Matches panel/taskbar icon sizing automatically; disable to use manual scale (50%–200%). |
+| **Icon & Appearance** | Dim icon when there are no updates | Enabled | Reduces icon opacity when up to date for a subtle taskbar presence. |
+| **Timeout** | Calibrate Timeout | `30000 ms` | Runs live metadata checks across DNF and enabled sources in parallel and sets `timeoutMs = max(sources) + 5000 ms`. |
+
+---
+
+## Development & Packaging
+
+### Standalone Testing
+
+Preview the widget in a standalone window without restarting Plasma:
+
 ```bash
 plasmawindowed org.kde.plasma.dnfupdates
 ```
+
+### Building a `.plasmoid` Archive
+
+Package only the plasmoid runtime files (`metadata.json` and `contents/`):
+
+```bash
+zip -r org.kde.plasma.dnfupdates-2.0.plasmoid metadata.json contents/
+```
+
+### Project Structure
+
+```text
+.
+├── metadata.json                          # Plasma 6 plugin metadata (v2.0)
+├── install.sh                             # Symlink installer for local development
+├── README.md
+└── contents/
+    ├── config/
+    │   ├── config.qml                     # Settings dialog pages
+    │   └── main.xml                       # KConfigXT settings schema & defaults
+    └── ui/
+        ├── main.qml                       # Core controller, timers, DB watcher & upgrade launcher
+        ├── CompactRepresentation.qml      # Panel/tray icon, badge & status emblems
+        ├── FullRepresentation.qml         # Popup list with collapsible DNF/Flatpak/Snap banners
+        ├── configGeneral.qml              # Settings UI & parallel timeout calibrator
+        ├── Executor.qml                   # Queued Plasma5Support command runner with timeout
+        └── logic.js                       # Output parsers, error detection & display model helpers
+```
+
+---
+
+## Support & License
+
+- **Author**: Isaak Beitzel
+- **Bug Reports & Feature Requests**: [GitHub Issues](https://github.com/isg64/dnf-update-plasmoid/issues)
+- **License**: Released under the **GPL-2.0+** license.

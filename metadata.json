@@ -2,7 +2,7 @@
     "KPlugin": {
         "Id": "org.kde.plasma.dnfupdates",
         "Name": "DNF Updates",
-        "Description": "Checks for DNF package updates and displays the count over an update icon",
+        "Description": "Checks for DNF, Flatpak, and Snap package updates and displays the count over an update icon",
         "Icon": "system-software-update",
         "Category": "System Information",
         "Authors": [
@@ -11,7 +11,7 @@
             }
         ],
         "License": "GPL-2.0+",
-        "Version": "1.0.1",
+        "Version": "2.0",
         "Website": "https://github.com/isg64/dnf-update-plasmoid",
         "BugReportUrl": "https://github.com/isg64/dnf-update-plasmoid/issues",
         "EnabledByDefault": true

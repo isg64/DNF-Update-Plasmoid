@@ -14,6 +14,12 @@
         <entry name="checkOnWake" type="Bool">
             <default>true</default>
         </entry>
+        <entry name="includeFlatpak" type="Bool">
+            <default>true</default>
+        </entry>
+        <entry name="includeSnap" type="Bool">
+            <default>true</default>
+        </entry>
         <entry name="timeoutMs" type="Int">
             <default>30000</default>
         </entry>

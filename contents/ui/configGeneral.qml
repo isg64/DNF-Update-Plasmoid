@@ -15,6 +15,8 @@ Kirigami.FormLayout {
     property string cfg_icon: defaultIconName
     property alias cfg_checkInterval: intervalSpinBox.value
     property alias cfg_checkOnWake: checkOnWakeCheckBox.checked
+    property alias cfg_includeFlatpak: includeFlatpakCheckBox.checked
+    property alias cfg_includeSnap: includeSnapCheckBox.checked
     property int cfg_timeoutMs: 30000
     property alias cfg_autoScaleIcon: autoScaleCheckBox.checked
     property alias cfg_iconScale: iconScaleSpinBox.value
@@ -22,7 +24,15 @@ Kirigami.FormLayout {
 
     property bool calibrating: false
     property int lastMeasuredMs: -1
+    property int lastDnfMeasuredMs: -1
+    property int lastFlatpakMeasuredMs: -1
+    property int lastSnapMeasuredMs: -1
+    property bool lastIncludedFlatpak: false
+    property bool lastIncludedSnap: false
     property string calibrationError: ""
+    property int calibrationPending: 0
+    property int calibrationGen: 0
+    property var calibrationErrors: []
 
     // Interval presets
     readonly property var presetValues: [15, 30, 60, 120, 240, 720, 1440]
@@ -106,6 +116,25 @@ Kirigami.FormLayout {
         id: checkOnWakeCheckBox
         Kirigami.FormData.label: i18n("On wake:")
         text: i18n("Check for updates when waking from sleep")
+        checked: true
+    }
+
+    Kirigami.Separator {
+        Kirigami.FormData.isSection: true
+        Kirigami.FormData.label: i18n("Package Sources")
+    }
+
+    QQC2.CheckBox {
+        id: includeFlatpakCheckBox
+        Kirigami.FormData.label: i18n("Flatpak:")
+        text: i18n("Include Flatpak updates")
+        checked: true
+    }
+
+    QQC2.CheckBox {
+        id: includeSnapCheckBox
+        Kirigami.FormData.label: i18n("Snap:")
+        text: i18n("Include Snap updates")
         checked: true
     }
 
@@ -239,6 +268,40 @@ Kirigami.FormLayout {
         timeoutMs: 180000 // Allow up to 3 minutes for full metadata redownload calibration
     }
 
+    Executor {
+        id: calibrateFlatpakExecutor
+        visible: false
+        timeoutMs: 180000 // Allow up to 3 minutes for Flatpak remote metadata calibration
+    }
+
+    Executor {
+        id: calibrateSnapExecutor
+        visible: false
+        timeoutMs: 180000 // Allow up to 3 minutes for Snap Store refresh list calibration
+    }
+
+    function finishCalibrationStep(gen) {
+        if (gen !== page.calibrationGen) return;
+        page.calibrationPending = Math.max(0, page.calibrationPending - 1);
+        if (page.calibrationPending > 0) return;
+
+        page.calibrating = false;
+        if (page.calibrationErrors.length > 0) {
+            page.calibrationError = page.calibrationErrors.join("\n");
+            return;
+        }
+
+        var measuredMs = page.lastDnfMeasuredMs;
+        if (page.lastIncludedFlatpak && page.lastFlatpakMeasuredMs > measuredMs) {
+            measuredMs = page.lastFlatpakMeasuredMs;
+        }
+        if (page.lastIncludedSnap && page.lastSnapMeasuredMs > measuredMs) {
+            measuredMs = page.lastSnapMeasuredMs;
+        }
+        page.lastMeasuredMs = measuredMs;
+        page.cfg_timeoutMs = measuredMs + 5000;
+    }
+
     ColumnLayout {
         Kirigami.FormData.label: i18n("Check timeout:")
         Layout.fillWidth: true
@@ -253,20 +316,58 @@ Kirigami.FormLayout {
                 icon.name: "view-refresh"
                 enabled: !page.calibrating
                 onClicked: {
+                    var withFlatpak = includeFlatpakCheckBox.checked;
+                    var withSnap = includeSnapCheckBox.checked;
                     page.calibrating = true;
                     page.calibrationError = "";
-                    var startMs = Date.now();
-                    var cmd = "rm -rf /tmp/dnfupdates-cal-* 2>/dev/null; tmp=$(mktemp -d /tmp/dnfupdates-cal-XXXXXX) && dnf --refresh --setopt=\"cachedir=$tmp\" --setopt=\"system_cachedir=$tmp\" check-update; rc=$?; has_meta=$(find \"$tmp\" -name \"repomd.xml\" -print -quit 2>/dev/null); rm -rf \"$tmp\"; if [ -z \"$has_meta\" ]; then exit 1; fi; exit $rc";
-                    calibrateExecutor.run(cmd, function(stdout, stderr, exitCode) {
-                        page.calibrating = false;
+                    page.calibrationErrors = [];
+                    page.lastDnfMeasuredMs = -1;
+                    page.lastFlatpakMeasuredMs = -1;
+                    page.lastSnapMeasuredMs = -1;
+                    page.lastIncludedFlatpak = withFlatpak;
+                    page.lastIncludedSnap = withSnap;
+                    page.calibrationGen++;
+                    var gen = page.calibrationGen;
+                    page.calibrationPending = 1 + (withFlatpak ? 1 : 0) + (withSnap ? 1 : 0);
+
+                    var dnfStartMs = Date.now();
+                    var dnfCmd = "rm -rf /tmp/dnfupdates-cal-* 2>/dev/null; tmp=$(mktemp -d /tmp/dnfupdates-cal-XXXXXX) && dnf --refresh --setopt=\"cachedir=$tmp\" --setopt=\"system_cachedir=$tmp\" check-update; rc=$?; has_meta=$(find \"$tmp\" -name \"repomd.xml\" -print -quit 2>/dev/null); rm -rf \"$tmp\"; if [ -z \"$has_meta\" ]; then exit 1; fi; exit $rc";
+                    calibrateExecutor.run(dnfCmd, function(stdout, stderr, exitCode) {
+                        if (gen !== page.calibrationGen) return;
                         if (exitCode === 0 || exitCode === 100) {
-                            var elapsedMs = Math.max(0, Math.round(Date.now() - startMs));
-                            page.lastMeasuredMs = elapsedMs;
-                            page.cfg_timeoutMs = elapsedMs + 5000;
+                            page.lastDnfMeasuredMs = Math.max(0, Math.round(Date.now() - dnfStartMs));
                         } else {
-                            page.calibrationError = i18n("Calibration failed (exit code %1). Check your internet connection.", exitCode);
+                            page.calibrationErrors.push(i18n("DNF calibration failed (exit code %1). Check your internet connection.", exitCode));
                         }
+                        page.finishCalibrationStep(gen);
                     });
+
+                    if (withFlatpak) {
+                        var flatpakStartMs = Date.now();
+                        var flatpakCmd = "flatpak remote-ls --updates --columns=name,application,version,branch,origin; rc=$?; flatpak remote-ls --user --updates --columns=name,application,version,branch,origin 2>/dev/null || true; exit $rc";
+                        calibrateFlatpakExecutor.run(flatpakCmd, function(stdout, stderr, exitCode) {
+                            if (gen !== page.calibrationGen) return;
+                            if (exitCode === 0) {
+                                page.lastFlatpakMeasuredMs = Math.max(0, Math.round(Date.now() - flatpakStartMs));
+                            } else {
+                                page.calibrationErrors.push(i18n("Flatpak calibration failed (exit code %1). Check your internet connection.", exitCode));
+                            }
+                            page.finishCalibrationStep(gen);
+                        });
+                    }
+
+                    if (withSnap) {
+                        var snapStartMs = Date.now();
+                        calibrateSnapExecutor.run("exec snap refresh --list", function(stdout, stderr, exitCode) {
+                            if (gen !== page.calibrationGen) return;
+                            if (exitCode === 0) {
+                                page.lastSnapMeasuredMs = Math.max(0, Math.round(Date.now() - snapStartMs));
+                            } else {
+                                page.calibrationErrors.push(i18n("Snap calibration failed (exit code %1). Check your internet connection.", exitCode));
+                            }
+                            page.finishCalibrationStep(gen);
+                        });
+                    }
                 }
             }
 
@@ -287,13 +388,23 @@ Kirigami.FormLayout {
             font.pixelSize: Kirigami.Theme.smallFont.pixelSize
             text: {
                 if (page.calibrating) {
-                    return i18n("Redownloading repository metadata to measure timeout...");
+                    var srcs = ["DNF"];
+                    if (page.lastIncludedFlatpak) srcs.push("Flatpak");
+                    if (page.lastIncludedSnap) srcs.push("Snap");
+                    return i18n("Checking %1 repository metadata to measure timeout...", srcs.join(" / "));
                 }
                 if (page.calibrationError.length > 0) {
                     return page.calibrationError + "\n" + i18n("Current timeout: %1 ms", page.cfg_timeoutMs);
                 }
                 if (page.lastMeasuredMs >= 0) {
-                    return i18n("New timeout: %1 ms (metadata: %2 ms + 5000 ms)", page.cfg_timeoutMs, page.lastMeasuredMs);
+                    var parts = [i18n("DNF: %1 ms", page.lastDnfMeasuredMs)];
+                    if (page.lastIncludedFlatpak && page.lastFlatpakMeasuredMs >= 0) {
+                        parts.push(i18n("Flatpak: %1 ms", page.lastFlatpakMeasuredMs));
+                    }
+                    if (page.lastIncludedSnap && page.lastSnapMeasuredMs >= 0) {
+                        parts.push(i18n("Snap: %1 ms", page.lastSnapMeasuredMs));
+                    }
+                    return i18n("New timeout: %1 ms (%2 + 5000 ms)", page.cfg_timeoutMs, parts.join(", "));
                 }
                 return i18n("Current timeout: %1 ms", page.cfg_timeoutMs);
             }

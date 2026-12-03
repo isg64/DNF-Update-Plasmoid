@@ -28,11 +28,9 @@ PlasmaExtras.Representation {
     readonly property var packages: popup.plasmoidItem ? (popup.plasmoidItem.packages || []) : []
     readonly property var lastChecked: popup.plasmoidItem ? popup.plasmoidItem.lastChecked : null
 
-    onUpdateCountChanged: {
-        if (popup.updateCount === 0 && typeof searchField !== "undefined" && searchField && searchField.text.length > 0) {
-            searchField.text = "";
-        }
-    }
+    property bool dnfCollapsed: false
+    property bool flatpakCollapsed: false
+    property bool snapCollapsed: false
 
     Layout.minimumWidth: Kirigami.Units.gridUnit * 20
     Layout.minimumHeight: Kirigami.Units.gridUnit * 22
@@ -102,14 +100,6 @@ PlasmaExtras.Representation {
                 text: i18n("Running update check...")
                 Layout.fillWidth: true
             }
-        }
-
-        // Search field for packages (shown when updates exist)
-        PlasmaExtras.SearchField {
-            id: searchField
-            Layout.fillWidth: true
-            visible: popup.updateCount > 0
-            placeholderText: i18n("Filter updates...")
         }
 
         // Error / Offline placeholder
@@ -227,62 +217,200 @@ PlasmaExtras.Representation {
             ListView {
                 id: packageListView
                 clip: true
-                model: {
-                    var all = popup.packages;
-                    var filter = searchField.text.trim().toLowerCase();
-                    if (!filter) return all;
-                    return all.filter(function(item) {
-                        return item.name.toLowerCase().indexOf(filter) !== -1 ||
-                               item.version.toLowerCase().indexOf(filter) !== -1 ||
-                               item.repo.toLowerCase().indexOf(filter) !== -1;
-                    });
-                }
+                spacing: 0
+                model: Logic.buildDisplayModel(popup.packages, {
+                    dnf: popup.dnfCollapsed,
+                    flatpak: popup.flatpakCollapsed,
+                    snap: popup.snapCollapsed
+                })
 
-                delegate: PlasmaComponents.ItemDelegate {
+                delegate: Item {
+                    id: rowWrapper
                     width: packageListView.width
-                    contentItem: RowLayout {
-                        spacing: Kirigami.Units.smallSpacing
+                    height: modelData.type === "banner" ? bannerContainer.implicitHeight : packageDelegate.implicitHeight
 
-                        Kirigami.Icon {
-                            source: "package-x-generic"
-                            Layout.preferredWidth: Kirigami.Units.iconSizes.small
-                            Layout.preferredHeight: Kirigami.Units.iconSizes.small
-                        }
-
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 1
-
-                            PlasmaComponents.Label {
-                                text: modelData.name
-                                font.bold: true
-                                elide: Text.ElideRight
-                                Layout.fillWidth: true
-                            }
-
-                            PlasmaComponents.Label {
-                                text: modelData.version
-                                opacity: 0.75
-                                font.pixelSize: Kirigami.Theme.smallFont.pixelSize
-                                elide: Text.ElideRight
-                                Layout.fillWidth: true
-                            }
-                        }
+                    // Section banner distinguishing DNF, Flatpak, and Snap packages (click to collapse/expand)
+                    Item {
+                        id: bannerContainer
+                        visible: modelData.type === "banner"
+                        width: parent.width
+                        implicitHeight: visible ? (bannerRect.implicitHeight + (index > 0 ? Kirigami.Units.smallSpacing * 2 : Kirigami.Units.smallSpacing)) : 0
 
                         Rectangle {
-                            height: repoLabel.implicitHeight + 4
-                            width: repoLabel.implicitWidth + Kirigami.Units.smallSpacing * 1.5
-                            radius: 3
-                            color: Qt.alpha(Kirigami.Theme.textColor, 0.08)
-                            border.color: Qt.alpha(Kirigami.Theme.textColor, 0.2)
+                            id: bannerRect
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.bottom: parent.bottom
+                            anchors.leftMargin: Kirigami.Units.smallSpacing
+                            anchors.rightMargin: Kirigami.Units.smallSpacing
+                            anchors.bottomMargin: Kirigami.Units.smallSpacing * 0.5
+                            implicitHeight: bannerRow.implicitHeight + Kirigami.Units.smallSpacing * 1.5
+                            radius: Kirigami.Units.smallSpacing
+
+                            color: {
+                                if (modelData.source === "flatpak") {
+                                    return Qt.alpha(Kirigami.Theme.highlightColor, bannerMouseArea.containsMouse ? 0.24 : 0.16);
+                                }
+                                if (modelData.source === "snap") {
+                                    return Qt.alpha(Kirigami.Theme.positiveTextColor, bannerMouseArea.containsMouse ? 0.24 : 0.16);
+                                }
+                                return Qt.alpha(Kirigami.Theme.textColor, bannerMouseArea.containsMouse ? 0.15 : 0.09);
+                            }
+                            border.color: {
+                                if (modelData.source === "flatpak") {
+                                    return Qt.alpha(Kirigami.Theme.highlightColor, 0.45);
+                                }
+                                if (modelData.source === "snap") {
+                                    return Qt.alpha(Kirigami.Theme.positiveTextColor, 0.45);
+                                }
+                                return Qt.alpha(Kirigami.Theme.textColor, 0.2);
+                            }
                             border.width: 1
 
-                            PlasmaComponents.Label {
-                                id: repoLabel
-                                anchors.centerIn: parent
-                                text: modelData.repo
-                                font.pixelSize: Kirigami.Theme.smallFont.pixelSize * 0.9
-                                opacity: 0.85
+                            // Colored accent bar on the left edge of the banner
+                            Rectangle {
+                                width: 4
+                                anchors.left: parent.left
+                                anchors.top: parent.top
+                                anchors.bottom: parent.bottom
+                                radius: parent.radius
+                                color: {
+                                    if (modelData.source === "flatpak") return Kirigami.Theme.highlightColor;
+                                    if (modelData.source === "snap") return Kirigami.Theme.positiveTextColor;
+                                    return Kirigami.Theme.neutralTextColor;
+                                }
+                            }
+
+                            RowLayout {
+                                id: bannerRow
+                                anchors.fill: parent
+                                anchors.leftMargin: Kirigami.Units.smallSpacing * 2
+                                anchors.rightMargin: Kirigami.Units.smallSpacing * 1.5
+                                spacing: Kirigami.Units.smallSpacing
+
+                                Kirigami.Icon {
+                                    source: modelData.collapsed ? "arrow-right" : "arrow-down"
+                                    Layout.preferredWidth: Kirigami.Units.iconSizes.small * 0.85
+                                    Layout.preferredHeight: Kirigami.Units.iconSizes.small * 0.85
+                                    opacity: 0.8
+                                }
+
+                                Kirigami.Icon {
+                                    source: {
+                                        if (modelData.source === "flatpak") return "application-vnd.flatpak.ref";
+                                        if (modelData.source === "snap") return "application-vnd.snap";
+                                        return "package-x-generic";
+                                    }
+                                    Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                                    Layout.preferredHeight: Kirigami.Units.iconSizes.small
+                                }
+
+                                PlasmaComponents.Label {
+                                    text: {
+                                        if (modelData.source === "flatpak") return i18n("Flatpak Updates");
+                                        if (modelData.source === "snap") return i18n("Snap Updates");
+                                        return i18n("DNF Updates");
+                                    }
+                                    font.bold: true
+                                    font.pixelSize: Kirigami.Theme.smallFont.pixelSize * 1.05
+                                    Layout.fillWidth: true
+                                    elide: Text.ElideRight
+                                }
+
+                                Rectangle {
+                                    height: bannerCountLabel.implicitHeight + 2
+                                    width: Math.max(height, bannerCountLabel.implicitWidth + Kirigami.Units.smallSpacing * 1.5)
+                                    radius: height / 2
+                                    color: {
+                                        if (modelData.source === "flatpak") return Kirigami.Theme.highlightColor;
+                                        if (modelData.source === "snap") return Kirigami.Theme.positiveTextColor;
+                                        return Qt.alpha(Kirigami.Theme.textColor, 0.16);
+                                    }
+
+                                    PlasmaComponents.Label {
+                                        id: bannerCountLabel
+                                        anchors.centerIn: parent
+                                        text: String(modelData.count || 0)
+                                        font.bold: true
+                                        font.pixelSize: Kirigami.Theme.smallFont.pixelSize * 0.9
+                                        color: (modelData.source === "flatpak" || modelData.source === "snap")
+                                            ? Kirigami.Theme.highlightedTextColor
+                                            : Kirigami.Theme.textColor
+                                    }
+                                }
+                            }
+
+                            MouseArea {
+                                id: bannerMouseArea
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    if (modelData.source === "flatpak") {
+                                        popup.flatpakCollapsed = !popup.flatpakCollapsed;
+                                    } else if (modelData.source === "snap") {
+                                        popup.snapCollapsed = !popup.snapCollapsed;
+                                    } else {
+                                        popup.dnfCollapsed = !popup.dnfCollapsed;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Individual package entry
+                    PlasmaComponents.ItemDelegate {
+                        id: packageDelegate
+                        visible: modelData.type === "package"
+                        width: parent.width
+                        contentItem: RowLayout {
+                            spacing: Kirigami.Units.smallSpacing
+
+                            Kirigami.Icon {
+                                source: {
+                                    if (modelData.source === "flatpak") return "application-vnd.flatpak.ref";
+                                    if (modelData.source === "snap") return "application-vnd.snap";
+                                    return "package-x-generic";
+                                }
+                                Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                                Layout.preferredHeight: Kirigami.Units.iconSizes.small
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 1
+
+                                PlasmaComponents.Label {
+                                    text: modelData.name || ""
+                                    font.bold: true
+                                    elide: Text.ElideRight
+                                    Layout.fillWidth: true
+                                }
+
+                                PlasmaComponents.Label {
+                                    text: modelData.version || ""
+                                    opacity: 0.75
+                                    font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                                    elide: Text.ElideRight
+                                    Layout.fillWidth: true
+                                }
+                            }
+
+                            Rectangle {
+                                height: repoLabel.implicitHeight + 4
+                                width: repoLabel.implicitWidth + Kirigami.Units.smallSpacing * 1.5
+                                radius: 3
+                                color: Qt.alpha(Kirigami.Theme.textColor, 0.08)
+                                border.color: Qt.alpha(Kirigami.Theme.textColor, 0.2)
+                                border.width: 1
+
+                                PlasmaComponents.Label {
+                                    id: repoLabel
+                                    anchors.centerIn: parent
+                                    text: modelData.repo || ""
+                                    font.pixelSize: Kirigami.Theme.smallFont.pixelSize * 0.9
+                                    opacity: 0.85
+                                }
                             }
                         }
                     }

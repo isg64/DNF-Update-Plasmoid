@@ -55,6 +55,7 @@ function parseDnfCheckUpdate(stdout, stderr, exitCode) {
         return {
             count: 0,
             packages: [],
+            obsoletingPackages: [],
             error: null,
             errorTitle: "",
             errorDetails: "",
@@ -65,44 +66,81 @@ function parseDnfCheckUpdate(stdout, stderr, exitCode) {
 
     // Exit code 100 in dnf indicates updates are available
     if (exitCode === 100) {
-        var clean = stripControlChars(stdout);
+        var clean = (stdout || "")
+            .replace(/\x1b\[[0-9;]*[a-zA-Z]/g, "")
+            .replace(/\r/g, "\n");
         var lines = clean.split("\n");
         var packages = [];
+        var obsoletingPackages = [];
+        var seenPackages = {};
+        var seenObsoleting = {};
+        var inObsoleting = false;
 
         for (var i = 0; i < lines.length; i++) {
-            var line = lines[i].trim();
+            var rawLine = lines[i];
+            var line = rawLine.trim();
             if (!line) continue;
 
-            // Skip known headers and progress text
+            var lower = line.toLowerCase();
+            if (lower.indexOf("obsoleting") === 0) {
+                inObsoleting = true;
+                continue;
+            }
+
+            // Skip known headers, advisory lines, and progress text
             if (line.startsWith("Updating") ||
                 line.startsWith("Repositories loaded") ||
                 line.startsWith("Last metadata expiration") ||
                 line.startsWith("Security:") ||
                 line.startsWith("Upgrades") ||
-                line.startsWith("Obsoleting") ||
                 line.startsWith("Excluded") ||
                 line.indexOf("B/s |") !== -1 ||
                 line.indexOf("00m00s") !== -1) {
+                if (line.startsWith("Security:") || line.startsWith("Excluded")) {
+                    inObsoleting = false;
+                }
+                continue;
+            }
+
+            // Indented lines (e.g. already-installed packages under Obsoleting)
+            // are not updates to install.
+            if (/^\s/.test(rawLine)) {
                 continue;
             }
 
             var parts = line.split(/\s+/);
             if (parts.length >= 3 && parts[0].indexOf(".") !== -1) {
-                packages.push({
+                var pkg = {
                     name: parts[0],
                     version: parts[1],
                     repo: parts.slice(2).join(" "),
                     source: "dnf"
-                });
+                };
+                var dedupKey = pkg.name + "|" + pkg.version + "|" + pkg.repo;
+
+                if (inObsoleting) {
+                    if (!seenObsoleting[dedupKey]) {
+                        seenObsoleting[dedupKey] = true;
+                        obsoletingPackages.push(pkg);
+                    }
+                } else {
+                    if (!seenPackages[dedupKey]) {
+                        seenPackages[dedupKey] = true;
+                        packages.push(pkg);
+                    }
+                }
             }
         }
 
         var count = packages.length;
-        var summary = count === 1 ? "1 update available" : count + " updates available";
+        var summary = count === 0
+            ? "System is up to date"
+            : (count === 1 ? "1 update available" : count + " updates available");
 
         return {
             count: count,
             packages: packages,
+            obsoletingPackages: obsoletingPackages,
             error: null,
             errorTitle: "",
             errorDetails: "",
@@ -121,6 +159,7 @@ function parseDnfCheckUpdate(stdout, stderr, exitCode) {
         return {
             count: 0,
             packages: [],
+            obsoletingPackages: [],
             error: "The update check timed out before completing. Please check your internet connection and try again.",
             errorTitle: "Update Check Timed Out",
             errorDetails: rawDetails,
@@ -133,6 +172,7 @@ function parseDnfCheckUpdate(stdout, stderr, exitCode) {
         return {
             count: 0,
             packages: [],
+            obsoletingPackages: [],
             error: "Unable to reach package repositories. Please check your internet connection and try again.",
             errorTitle: "No Internet Connection",
             errorDetails: rawDetails,
@@ -144,11 +184,137 @@ function parseDnfCheckUpdate(stdout, stderr, exitCode) {
     return {
         count: 0,
         packages: [],
+        obsoletingPackages: [],
         error: "Failed to run DNF update check (exit code " + exitCode + ").",
         errorTitle: "Update Check Failed",
         errorDetails: rawDetails,
         isNetworkError: false,
         statusText: "Error checking updates (code " + exitCode + ")"
+    };
+}
+
+function parseDnfUpgradeDryRun(stdout, stderr, exitCode) {
+    var cleanStdout = (stdout || "")
+        .replace(/\x1b\[[0-9;]*[a-zA-Z]/g, "")
+        .replace(/\r/g, "\n");
+    var cleanStderr = (stderr || "")
+        .replace(/\x1b\[[0-9;]*[a-zA-Z]/g, "")
+        .replace(/\r/g, "\n");
+
+    if (exitCode === 0) {
+        return { ok: true, confirmed: {} };
+    }
+
+    var combinedLower = (cleanStdout + "\n" + cleanStderr).toLowerCase();
+    var looksLikeDryRunTransaction =
+        combinedLower.indexOf("transaction summary") !== -1 ||
+        combinedLower.indexOf("operation aborted") !== -1 ||
+        combinedLower.indexOf("nothing to do") !== -1;
+
+    if (!looksLikeDryRunTransaction) {
+        return { ok: false, confirmed: {} };
+    }
+
+    var lines = cleanStdout.split("\n");
+    var confirmed = {};
+    var inInstallOrUpgradeSection = false;
+    var pendingWrapName = "";
+
+    for (var i = 0; i < lines.length; i++) {
+        var rawLine = lines[i];
+        var trimmed = rawLine.trim();
+        if (!trimmed) {
+            pendingWrapName = "";
+            continue;
+        }
+
+        // Non-indented lines are section headers or table headers/separators
+        if (!/^\s/.test(rawLine)) {
+            pendingWrapName = "";
+            var lowerHeader = trimmed.toLowerCase();
+            if (lowerHeader === "installing:" ||
+                lowerHeader === "upgrading:" ||
+                lowerHeader.indexOf("installing ") === 0 ||
+                lowerHeader.indexOf("upgrading ") === 0) {
+                inInstallOrUpgradeSection = true;
+            } else if (trimmed.charAt(0) === "=" ||
+                       lowerHeader.indexOf("package") === 0 ||
+                       lowerHeader.indexOf("updating and loading") === 0 ||
+                       lowerHeader.indexOf("last metadata expiration") === 0 ||
+                       lowerHeader.indexOf("repositories loaded") === 0) {
+                // Table/preamble lines before sections; leave current section state unchanged
+            } else {
+                // Removing:, Downgrading:, Skipping..., Transaction Summary:, etc.
+                inInstallOrUpgradeSection = false;
+            }
+            continue;
+        }
+
+        if (!inInstallOrUpgradeSection) continue;
+
+        // Skip indented "replacing ..." / "obsoleting ..." sub-lines
+        var lowerRow = trimmed.toLowerCase();
+        if (lowerRow.indexOf("replacing ") === 0 || lowerRow.indexOf("obsoleting ") === 0) {
+            pendingWrapName = "";
+            continue;
+        }
+
+        var parts = trimmed.split(/\s+/);
+        if (pendingWrapName && parts.length >= 4) {
+            confirmed[pendingWrapName + "." + parts[0]] = true;
+            pendingWrapName = "";
+        } else if (parts.length >= 5) {
+            confirmed[parts[0] + "." + parts[1]] = true;
+            pendingWrapName = "";
+        } else if (parts.length === 1 && trimmed.charAt(trimmed.length - 1) !== ":") {
+            pendingWrapName = parts[0];
+        } else {
+            pendingWrapName = "";
+        }
+    }
+
+    return { ok: true, confirmed: confirmed };
+}
+
+function applyConfirmedObsoletes(parsedDnf, dryStdout, dryStderr, dryExitCode) {
+    if (!parsedDnf) return parsedDnf;
+    var obsoleting = parsedDnf.obsoletingPackages || [];
+    if (obsoleting.length === 0) return parsedDnf;
+
+    var dryRun = parseDnfUpgradeDryRun(dryStdout, dryStderr, dryExitCode);
+    var merged = (parsedDnf.packages || []).slice();
+    var existingKeys = {};
+    for (var i = 0; i < merged.length; i++) {
+        existingKeys[merged[i].name + "|" + merged[i].version + "|" + merged[i].repo] = true;
+    }
+
+    if (dryRun.ok) {
+        for (var j = 0; j < obsoleting.length; j++) {
+            var candidate = obsoleting[j];
+            if (dryRun.confirmed[candidate.name]) {
+                var key = candidate.name + "|" + candidate.version + "|" + candidate.repo;
+                if (!existingKeys[key]) {
+                    existingKeys[key] = true;
+                    merged.push(candidate);
+                }
+            }
+        }
+    }
+
+    var count = merged.length;
+    var summary = count === 0
+        ? "System is up to date"
+        : (count === 1 ? "1 update available" : count + " updates available");
+
+    return {
+        count: count,
+        packages: merged,
+        obsoletingPackages: [],
+        error: parsedDnf.error,
+        errorTitle: parsedDnf.errorTitle,
+        errorDetails: parsedDnf.errorDetails,
+        isNetworkError: parsedDnf.isNetworkError,
+        statusText: summary
     };
 }
 

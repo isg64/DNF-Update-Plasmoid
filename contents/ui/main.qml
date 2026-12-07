@@ -267,9 +267,18 @@ PlasmoidItem {
             root.snapResult = null;
         }
 
-        executor.run("exec dnf check-update", function(stdout, stderr, exitCode) {
+        executor.run("exec env LC_ALL=C dnf check-update", function(stdout, stderr, exitCode) {
             if (gen !== root.checkGeneration) return;
-            root.dnfResult = Logic.parseDnfCheckUpdate(stdout, stderr, exitCode);
+            var parsed = Logic.parseDnfCheckUpdate(stdout, stderr, exitCode);
+            if (!parsed.error && parsed.obsoletingPackages && parsed.obsoletingPackages.length > 0) {
+                executor.run("exec env LC_ALL=C dnf upgrade --assumeno --cacheonly", function(dryStdout, dryStderr, dryExitCode) {
+                    if (gen !== root.checkGeneration) return;
+                    root.dnfResult = Logic.applyConfirmedObsoletes(parsed, dryStdout, dryStderr, dryExitCode);
+                    root.finishBackendCheck(gen);
+                });
+                return;
+            }
+            root.dnfResult = parsed;
             root.finishBackendCheck(gen);
         });
 

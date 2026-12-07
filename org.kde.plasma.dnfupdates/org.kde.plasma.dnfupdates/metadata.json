@@ -1,0 +1,23 @@
+{
+    "KPlugin": {
+        "Id": "org.kde.plasma.dnfupdates",
+        "Name": "DNF Updates",
+        "Description": "Checks for DNF, Flatpak, and Snap package updates and displays the count over an update icon",
+        "Icon": "system-software-update",
+        "Category": "System Information",
+        "Authors": [
+            {
+                "Name": "Isaak Beitzel"
+            }
+        ],
+        "License": "GPL-2.0+",
+        "Version": "2.0.1",
+        "Website": "https://github.com/isg64/dnf-update-plasmoid",
+        "BugReportUrl": "https://github.com/isg64/dnf-update-plasmoid/issues",
+        "EnabledByDefault": true
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-NotificationArea": "true",
+    "X-Plasma-NotificationAreaCategory": "SystemServices",
+    "KPackageStructure": "Plasma/Applet"
+}

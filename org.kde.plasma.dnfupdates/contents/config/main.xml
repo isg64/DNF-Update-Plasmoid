@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0
+                          http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+    <kcfgfile name=""/>
+    <group name="General">
+        <entry name="icon" type="String">
+            <default>system-software-update</default>
+        </entry>
+        <entry name="checkInterval" type="Int">
+            <default>60</default>
+        </entry>
+        <entry name="checkOnWake" type="Bool">
+            <default>true</default>
+        </entry>
+        <entry name="includeFlatpak" type="Bool">
+            <default>true</default>
+        </entry>
+        <entry name="includeSnap" type="Bool">
+            <default>true</default>
+        </entry>
+        <entry name="timeoutMs" type="Int">
+            <default>30000</default>
+        </entry>
+        <entry name="autoScaleIcon" type="Bool">
+            <default>true</default>
+        </entry>
+        <entry name="iconScale" type="Int">
+            <default>100</default>
+        </entry>
+        <entry name="dimWhenUpToDate" type="Bool">
+            <default>true</default>
+        </entry>
+    </group>
+</kcfg>

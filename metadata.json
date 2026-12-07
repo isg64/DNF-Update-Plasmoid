@@ -1,23 +1,23 @@
 {
-    "KPackageStructure": "Plasma/Applet",
     "KPlugin": {
+        "Id": "org.kde.plasma.dnfupdates",
+        "Name": "DNF Updates",
+        "Description": "Checks for DNF, Flatpak, and Snap package updates and displays the count over an update icon",
+        "Icon": "system-software-update",
+        "Category": "System Information",
         "Authors": [
             {
                 "Name": "Isaak Beitzel"
             }
         ],
-        "BugReportUrl": "https://github.com/isg64/Antigravity-Usage-Plasmoid/issues",
-        "Category": "System Information",
-        "Description": "Displays Antigravity (agy) CLI quota usage bars from a clickable taskbar icon",
-        "EnabledByDefault": true,
-        "Icon": "antigravity",
-        "Id": "com.antigravity.usage",
-        "License": "MIT",
-        "Name": "Antigravity Usage",
-        "Version": "1.0.0",
-        "Website": "https://github.com/isg64/Antigravity-Usage-Plasmoid.git"
+        "License": "GPL-2.0+",
+        "Version": "2.0.1",
+        "Website": "https://github.com/isg64/dnf-update-plasmoid",
+        "BugReportUrl": "https://github.com/isg64/dnf-update-plasmoid/issues",
+        "EnabledByDefault": true
     },
     "X-Plasma-API-Minimum-Version": "6.0",
     "X-Plasma-NotificationArea": "true",
-    "X-Plasma-NotificationAreaCategory": "ApplicationStatus"
+    "X-Plasma-NotificationAreaCategory": "SystemServices",
+    "KPackageStructure": "Plasma/Applet"
 }

@@ -1,139 +1,153 @@
-# Antigravity Usage — KDE Plasma 6 Widget
+# DNF Updates
 
-A lightweight KDE Plasma 6 taskbar and system tray widget (Plasmoid) that monitors your Google Antigravity (`agy`) account quota and renders usage bars in the terminal style of `/usage` in the `agy` CLI.
+A native KDE Plasma 6 panel and system tray widget ("plasmoid") that monitors **DNF**, **Flatpak**, and **Snap** package updates in parallel, displays the combined pending count as a badge over an icon, and lets you inspect and upgrade packages directly in Konsole.
 
-```text
-└ Models & Quota
-Updated 2m ago · checks every 5m
-
-GEMINI MODELS
-  Weekly Limit Remaining                  Resets in 6d 5h
-  [██████████████████████████░░░]  90.70%
-  Five Hour Limit Remaining               Resets in 4h 51m
-  [████████████████████████████░]  96.99%
-
-CLAUDE AND GPT MODELS
-  Weekly Limit Remaining                       Full quota
-  [█████████████████████████████] 100.00%
-  Five Hour Limit Remaining                    Full quota
-  [█████████████████████████████] 100.00%
-```
+[![Plasma](https://img.shields.io/badge/KDE%20Plasma-6.0%2B-1d99f3?logo=kde&logoColor=white)](https://kde.org/plasma-desktop/)
+[![Version](https://img.shields.io/badge/version-2.0.1-brightgreen)](https://github.com/isg64/dnf-update-plasmoid/releases)
+[![License](https://img.shields.io/badge/license-GPL--2.0%2B-blue)](https://www.gnu.org/licenses/old-licenses/gpl-2.0.en.html)
 
 ---
 
 ## Features
 
-### Clickable Taskbar & System Tray Icon
-- **Dual-Layer Area-Proportional Usage Fill (Default):** The taskbar icon drains from right to left proportionally to the actual visible ink area of whichever icon is selected (rather than linearly across width), keeping both high (`85%–98%`) and low (`2%–15%`) percentages clearly visible. On the monochrome Antigravity icon, remaining fill tints amber (`< 50%`) or red (`< 20%`) when quota runs low.
-- **Optional Mini Usage Bar & `%` Badge:** Independently toggle a subtle status bar beneath the icon and/or a compact, system-accent-colored `%` badge in the bottom-right corner.
-- **Independent Quota Targeting:** **Usage fill**, **Usage bar**, and **Usage badge** each include a dropdown to track either the **Lowest percentage** (default) or any individual quota bucket returned by `agy usage` (e.g., *Gemini Models — Five Hour Limit Remaining*, *Gemini Models — Weekly Limit Remaining*, *Claude and GPT models*, etc.).
-- **Customizable Icon & Scaling:** Pick any system icon (or reset to the default Antigravity icon, with a bundled SVG fallback), auto-scale to panel thickness, or set a manual scale (`50%–200%`).
-- **Panel & System Tray Support:** Works directly on horizontal/vertical Plasma panels or inside the System Tray (`X-Plasma-NotificationArea`).
-
-### `/usage` CLI-Style Popup
-- **Faithful CLI Visuals:** `└ Models & Quota` header, animated braille fetch spinner (`⠋ Fetching usage...`), last-updated age with current check interval (`Updated 2m ago · checks every 5m`), and exact `agy` CLI color thresholds (`≥ 50%` green, `20–50%` amber, `< 20%` red).
-- **Bar & Precision Options:** Switch between the **Default CLI bar (`[████░░]`)**, **Segmented CLI blocks (`[█ █ ░ ░]`)**, and **Unicode terminal glyphs (`█` / `░`)**, and choose `0`, `1`, `2` (default), or `3` decimal places (`91%`, `90.7%`, `90.70%`, `90.700%`).
-- **Live Reset Countdowns & Group Details:** Shows live reset countdowns (`Resets in 6d 5h`, `Resets in 4h 51m`, `Full quota`, or `Quota exhausted`) along with optional model lists and quota descriptions.
-- **One-Click Terminal Launch:** Includes a monochrome Antigravity icon button in the top-right corner of the popup header (and **Open agy in Terminal** in the taskbar right-click menu) that opens your KDE default terminal directly into an interactive `agy` session.
-
-### Fast & Non-Blocking
-- **Async Execution:** Runs `agy usage --json` in the background via Plasma's executable `DataSource` (automatically including `~/.local/bin` in `PATH`, with plain-text `agy usage` fallback and a 45-second timeout guard).
-- **Instant Popup via Caching:** Persists the latest successful snapshot so clicking the taskbar icon immediately renders your quota bars while fresh data loads in the background.
+- **Multi-Source Update Checking**: Checks **DNF** (`dnf check-update`), **Flatpak** (`flatpak remote-ls --updates`, both system and user installations), and **Snap** (`snap refresh --list`) in parallel and combines the total into a single icon badge (capped at `999+`). Flatpak and Snap can each be toggled independently in settings.
+- **Collapsible Category Banners**: Groups available updates in the popup under distinct, color-accented **DNF Updates**, **Flatpak Updates**, and **Snap Updates** banners. Click any banner to collapse or expand its package list.
+- **Automatic Package Database Watcher**: Monitors local RPM/DNF5, Flatpak, and Snap databases so updates installed from any terminal or GUI tool automatically refresh the widget once the transaction finishes.
+- **Wake-from-Sleep Refresh**: Optionally checks for updates after resuming from suspend, using a 15-second grace delay so Wi-Fi and DNS finish reconnecting.
+- **One-Click Terminal Upgrade**: Clicking **Upgrade in Terminal** opens Konsole and runs only the applicable upgrade commands (`sudo dnf upgrade`, `flatpak update`, and/or `sudo snap refresh`), then re-checks automatically when the terminal closes.
+- **Offline & Timeout Diagnostics**: Shows an offline or warning emblem on the icon and a dedicated error view in the popup with **Try Again** and expandable **Show Details** command output.
+- **Customizable Icon & Appearance**: Pick any system icon via KDE's icon selector, auto-scale to match your panel/taskbar or set a manual scale (50%–200%), and optionally dim the icon when the system is up to date.
+- **Built-In Timeout Calibration**: Benchmarks live metadata checks across DNF (plus Flatpak and Snap when enabled) in parallel and sets the check timeout to the slowest source plus a 5-second buffer.
 
 ---
 
-## Interactions
+## Changelog
 
-| Action | Behavior |
-| --- | --- |
-| **Left-click** | Open or close the quota popup (triggers a background refresh if stale) |
-| **Middle-click** | Immediately run `agy usage` to refresh |
-| **Hover** | Show a multi-line tooltip summarizing remaining quotas |
-| **Right-click** | Access **Refresh Usage**, **Open agy in Terminal**, and **Configure Antigravity Usage…** |
+### 2.0.1
 
----
+- Fixed phantom DNF updates caused by `Obsoleting packages` entries (such as mutual obsoletes or wrong-architecture packages) that `dnf upgrade` skips with `Nothing to do.`.
+- Stopped double-counting indented obsoleted-package lines and added a local `dnf upgrade --assumeno --cacheonly` cross-check when obsoleting candidates appear, preserving legitimate package renames.
+- Forced `LC_ALL=C` for DNF update checks to ensure consistent parsing across all system locales.
 
-## Settings Overview
+### 2.0
 
-Settings are organized into three sections, with a **Defaults** button in the dialog footer to restore all defaults at once:
-
-- **Icon Appearance**
-  - **Icon:** Choose any theme/custom icon or reset to `antigravity`
-  - **Icon sizing / Icon scale:** Auto-scale to taskbar or manually scale (`50%–200%`)
-  - **Usage fill** *(default: on)* + **Fill source** *(default: Lowest percentage)*
-  - **Usage bar** *(default: off)* + **Bar source** *(default: Lowest percentage)*
-  - **Usage badge** *(default: off)* + **Badge source** *(default: Lowest percentage)*
-- **Popup Appearance**
-  - **Bar style:** Default CLI bar (`[████░░]`) *(default)*, Segmented CLI blocks (`[█ █ ░ ░]`), or Unicode terminal glyphs (`█` / `░`)
-  - **Decimal places:** `0`, `1`, `2` *(default)*, or `3`
-  - **Descriptions:** Toggle model group and reset descriptions
-- **Update Interval**
-  - **Update check interval:** `1 minute`, `5 minutes` *(default)*, `10 minutes`, `15 minutes`, `30 minutes`, `1 hour (60 minutes)`, or **Custom** (`1–1440` minutes)
+- Added **Flatpak** (`flatpak remote-ls --updates`) and **Snap** (`snap refresh --list`) update tracking alongside DNF, with independent toggles in **Package Sources** and combined counts on the panel badge.
+- Added distinct, **collapsible section banners** for DNF, Flatpak, and Snap updates in the popup list.
+- Extended **Calibrate Timeout** to benchmark enabled Flatpak and Snap sources in parallel with DNF and report per-source timings.
+- Extended the background package database watcher and **Upgrade in Terminal** command to support Flatpak and Snap.
 
 ---
 
 ## Requirements
 
-- **KDE Plasma 6.0+** (Qt 6 / Kirigami 6 / `plasma5support` executable engine)
-- **Antigravity CLI (`agy`)** installed (e.g. `~/.local/bin/agy`) and authenticated
+- **KDE Plasma 6.0+** (tested on Fedora Linux with Plasma 6)
+- `dnf` (DNF4 or DNF5)
+- `konsole` (for the **Upgrade in Terminal** action)
+- **Optional**: `flatpak` (for Flatpak updates) and `snap` / `snapd` (for Snap updates)
 
 ---
 
 ## Installation
 
-### From Source
+### Option 1: Install a `.plasmoid` Package
+
+Download the `.plasmoid` archive from [Releases](https://github.com/isg64/dnf-update-plasmoid/releases) or KDE Store, then install it via the terminal:
 
 ```bash
-git clone <your-repo-url> agy-usage-plasmoid
-kpackagetool6 -t Plasma/Applet -i ./agy-usage-plasmoid
+kpackagetool6 --type Plasma/Applet --install org.kde.plasma.dnfupdates-2.0.1.plasmoid
 ```
 
-### From a `.plasmoid` Release Archive
+To upgrade an existing installation:
 
 ```bash
-kpackagetool6 -t Plasma/Applet -i antigravity-usage.plasmoid
+kpackagetool6 --type Plasma/Applet --upgrade org.kde.plasma.dnfupdates-2.0.1.plasmoid
 ```
 
-### Updating an Existing Installation
+Alternatively, right-click your desktop or panel → **Add or Manage Widgets…** → **Get New…** → **Install Widget From Local File…** and select the `.plasmoid` file.
+
+### Option 2: Install from Source
 
 ```bash
-kpackagetool6 -t Plasma/Applet -u ./agy-usage-plasmoid
+git clone https://github.com/isg64/dnf-update-plasmoid.git
+cd dnf-update-plasmoid
+./install.sh
+```
+
+`install.sh` symlinks the repository into `~/.local/share/plasma/plasmoids/org.kde.plasma.dnfupdates`.
+
+After installing or updating, reload Plasma Shell:
+
+```bash
 systemctl --user restart plasma-plasmashell.service
 ```
 
-### Adding to Your Taskbar
+### Adding the Widget
 
-1. Right-click your KDE panel (taskbar) and select **Add or Manage Widgets…**
-2. Search for **Antigravity Usage** and click or drag it onto your panel.
-
-*(To uninstall: `kpackagetool6 -t Plasma/Applet -r com.antigravity.usage`)*
+1. Right-click your panel or desktop and choose **Add or Manage Widgets…**.
+2. Search for **DNF Updates**.
+3. Drag it onto your panel or desktop (it also integrates with the System Tray).
 
 ---
 
-## Project Structure
+## Configuration
+
+Right-click the **DNF Updates** icon and select **Configure DNF Updates…**:
+
+| Section | Setting | Default | Description |
+| --- | --- | --- | --- |
+| **Update Interval** | Update check interval | `1 hour (60m)` | Choose a preset (15m, 30m, 1h, 2h, 4h, 12h, 24h) or select **Custom** (1–10,080 minutes). |
+| **Update Interval** | Check for updates when waking from sleep | Enabled | Automatically runs a check 15 seconds after resuming from suspend. |
+| **Package Sources** | Include Flatpak updates | Enabled | Check Flatpak system and user remotes via `flatpak remote-ls --updates`. |
+| **Package Sources** | Include Snap updates | Enabled | Check Snap Store updates via `snap refresh --list`. |
+| **Icon & Appearance** | Icon | `system-software-update` | Choose a custom icon using KDE's icon dialog or reset to default. |
+| **Icon & Appearance** | Auto-scale icon to taskbar | Enabled | Matches panel/taskbar icon sizing automatically; disable to use manual scale (50%–200%). |
+| **Icon & Appearance** | Dim icon when there are no updates | Enabled | Reduces icon opacity when up to date for a subtle taskbar presence. |
+| **Timeout** | Calibrate Timeout | `30000 ms` | Runs live metadata checks across DNF and enabled sources in parallel and sets `timeoutMs = max(sources) + 5000 ms`. |
+
+---
+
+## Development & Packaging
+
+### Standalone Testing
+
+Preview the widget in a standalone window without restarting Plasma:
+
+```bash
+plasmawindowed org.kde.plasma.dnfupdates
+```
+
+### Building a `.plasmoid` Archive
+
+Package only the plasmoid runtime files (`metadata.json` and `contents/`):
+
+```bash
+zip -r org.kde.plasma.dnfupdates-2.0.1.plasmoid metadata.json contents/
+```
+
+### Project Structure
 
 ```text
-agy-usage-plasmoid/
-├── metadata.json                        # Plasma 6 applet metadata (com.antigravity.usage)
+.
+├── metadata.json                          # Plasma 6 plugin metadata (v2.0.1)
+├── install.sh                             # Symlink installer for local development
 ├── README.md
 └── contents/
     ├── config/
-    │   ├── config.qml                   # Settings categories
-    │   └── main.xml                     # KConfig schema and default values
+    │   ├── config.qml                     # Settings dialog pages
+    │   └── main.xml                       # KConfigXT settings schema & defaults
     └── ui/
-        ├── icons/
-        │   └── antigravity.svg          # Bundled monochrome SVG icon fallback
-        ├── main.qml                     # Applet state, polling timer, caching, actions
-        ├── CompactRepresentation.qml    # Taskbar icon (dual-layer drain, mini bar, badge)
-        ├── FullRepresentation.qml       # CLI-styled Models & Quota popup
-        ├── CliQuotaBar.qml              # Segmented block & Unicode quota bar component
-        ├── CommandRunner.qml            # Async executable runner with watchdog timeout
-        ├── configGeneral.qml            # Settings dialog UI & Defaults button
-        └── logic.js                     # agy usage JSON/text parser & formatters
+        ├── main.qml                       # Core controller, timers, DB watcher & upgrade launcher
+        ├── CompactRepresentation.qml      # Panel/tray icon, badge & status emblems
+        ├── FullRepresentation.qml         # Popup list with collapsible DNF/Flatpak/Snap banners
+        ├── configGeneral.qml              # Settings UI & parallel timeout calibrator
+        ├── Executor.qml                   # Queued Plasma5Support command runner with timeout
+        └── logic.js                       # Output parsers, error detection & display model helpers
 ```
 
 ---
 
-## License
+## Support & License
 
-MIT
+- **Author**: Isaak Beitzel
+- **Bug Reports & Feature Requests**: [GitHub Issues](https://github.com/isg64/dnf-update-plasmoid/issues)
+- **License**: Released under the **GPL-2.0+** license.
